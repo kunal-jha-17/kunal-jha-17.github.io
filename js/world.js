@@ -1,12 +1,15 @@
 // The two 3D rooms: a curved reel of project screens, and the hackathon wall with three gates.
 import * as T from '../lib/three.module.min.js';
 import {SCREENS,DOORS} from './data.js';
-import {META,B64} from './gates.js';
-const BIN=Uint8Array.from(atob(B64),c=>c.charCodeAt(0)).buffer;
+import {unzlibSync} from '../lib/inflate.min.js';
+let META,BIN;
 const $=i=>document.getElementById(i);
 export function start({through,near,mouse,clamp,mix,ease,openProject,calm}){
   const gl=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});gl.setPixelRatio(Math.min(devicePixelRatio,innerWidth<760?1.5:1.75));gl.toneMapping=T.NoToneMapping;
   const load=new T.TextureLoader(),tex=n=>{const t=load.load(`img/${n}.webp`);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t};
+  // Decode and upload one picture at a time while idle, so scrolling never has to wait for them
+  const idle=()=>new Promise(r=>window.requestIdleCallback?requestIdleCallback(r,{timeout:400}):setTimeout(r,60));
+  async function warm(scene,cam){const set=new Set;scene.traverse(o=>[].concat(o.material||[]).forEach(m=>m.map&&set.add(m.map)));for(const t of set){for(let i=0;i<200&&!(t.image&&(t.image.complete??true));i++)await new Promise(r=>setTimeout(r,50));if(!t.image)continue;try{await t.image.decode?.()}catch{}await idle();gl.initTexture(t)}await idle();gl.compile(scene,cam)}
   let W=0,H=0;const cams=[];const size=()=>{W=innerWidth;H=$('reel').clientHeight;gl.setSize(W,H,false);cams.forEach(c=>{c.aspect=W/H;c.updateProjectionMatrix()})};
 
   // Reel: each screen is bent onto the inside of one big drum that turns as you scroll
@@ -30,9 +33,9 @@ export function start({through,near,mouse,clamp,mix,ease,openProject,calm}){
   const hall=new T.Scene,hc=new T.PerspectiveCamera(42,1,.05,60);cams.push(hc);hall.background=new T.Color('#14110f');
   const xs=[-4.3,0,4.3],FACE=-3.72,baked=(n,o={})=>new T.MeshBasicMaterial({map:tex(n),toneMapped:false,...o});
   const doors=[],hit=[];
-  function geo(n){const m=META[n],raw=k=>BIN.slice(m[k][0],m[k][0]+m[k][1]),g=new T.BufferGeometry,q=new Uint16Array(raw('p')),p=new Float32Array(q.length);
+  function geo(n){const m=META[n],raw=k=>{const [at,n,w]=m[k],c=n*w,o=k==='n'?new Int8Array(c):new Uint16Array(c);for(let j=0;j<w;j++){let v=0;for(let i=0;i<n;i++){const s=j*n+i;v+=k==='n'?BIN[at+s]:BIN[at+s]|BIN[at+c+s]<<8;o[i*w+j]=v}}return o},g=new T.BufferGeometry,q=raw('p'),p=new Float32Array(q.length);
     for(let i=0;i<q.length;i++)p[i]=m.lo[i%3]+q[i]/65535*(m.hi[i%3]-m.lo[i%3]);
-    g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('uv',new T.BufferAttribute(new Uint16Array(raw('uv')),2,true));if(m.n)g.setAttribute('normal',new T.BufferAttribute(new Int8Array(raw('n')),3,true));g.setIndex(new T.BufferAttribute(new Uint16Array(raw('i')),1));return g}
+    g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('uv',new T.BufferAttribute(raw('uv'),2,true));if(m.n)g.setAttribute('normal',new T.BufferAttribute(raw('n'),3,true));g.setIndex(new T.BufferAttribute(raw('i'),1));return g}
   // warm lamps for the brass to reflect
   function lamps(){const s=new T.Scene,b=(c,x,y,z,w,h)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(...c),side:T.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);s.add(m)};s.background=new T.Color(.05,.04,.035);
     b([9,6,3.2],-4,3,4,2,3);b([9,6,3.2],4,3,4,2,3);b([5,4,3],0,6,3,6,1.5);b([.6,.8,1.2],-7,2,7,4,6);b([.25,.16,.1],0,-4,3,12,8);const pm=new T.PMREMGenerator(gl),t=pm.fromScene(s,.03).texture;pm.dispose();return t}
@@ -63,7 +66,7 @@ export function start({through,near,mouse,clamp,mix,ease,openProject,calm}){
   // One quiet sound, and only after a tap: latch, creak, soft stop
   const creak=new Audio(window.GATE||'audio/gate.mp3');creak.preload='auto';creak.volume=.5;let hush;
   const sound=()=>{clearInterval(hush);creak.volume=.5;creak.currentTime=0;creak.play().catch(()=>{})},quiet=()=>{clearInterval(hush);hush=setInterval(()=>{creak.volume=Math.max(0,creak.volume-.05);if(!creak.volume){creak.pause();clearInterval(hush)}},25)};
-  function enter(i){if(inside>=0||doors[i].a>.6)return;inside=i;if(!calm)sound();at=performance.now();from=[cam.clone(),eye.clone(),doors[i].a];const r=$('room');r.querySelector('h3').textContent=DOORS[i].big;r.querySelector('p').textContent=(DOORS[i].imgs.length<2?DOORS[i].name+'. ':'')+DOORS[i].text;document.documentElement.classList.add('lock');stage.classList.add('busy');
+  function enter(i){if(inside>=0||!ready||doors[i].a>.6)return;inside=i;if(!calm)sound();at=performance.now();from=[cam.clone(),eye.clone(),doors[i].a];const r=$('room');r.querySelector('h3').textContent=DOORS[i].big;r.querySelector('p').textContent=(DOORS[i].imgs.length<2?DOORS[i].name+'. ':'')+DOORS[i].text;document.documentElement.classList.add('lock');stage.classList.add('busy');
     const top=stage.getBoundingClientRect().top;if(Math.abs(top)>2)scrollBy({top,behavior:'instant'});setTimeout(()=>{if(inside===i){stage.classList.add('inside');$('back').focus({preventScroll:true})}},calm?0:3300)}
   function leave(){if(inside<0)return;quiet();const i=inside;inside=-1;back=performance.now();from=[cam.clone(),eye.clone(),doors[i].a];stage.classList.remove('inside','busy');document.documentElement.classList.remove('lock');knock.children[i].focus({preventScroll:true});key=-1}
   $('back').onclick=leave;addEventListener('keydown',e=>e.key==='Escape'&&leave());
@@ -73,7 +76,9 @@ export function start({through,near,mouse,clamp,mix,ease,openProject,calm}){
   // A heavy gate: the latch gives, it cracks open, hangs for a moment, then swings and settles
   const smooth=t=>{t=clamp(t);return t*t*t*(t*(t*6-15)+10)},WIDE=1.78;
   const swing=(t,a0,lag)=>{t-=lag;if(t<.28)return a0+Math.sin(clamp(t/.28)*Math.PI*3)*.012;const crack=mix(a0,Math.max(a0,.15),smooth((t-.28)/.5)),main=smooth((t-1)/1.9);let a=mix(crack,WIDE,main);if(t>2.6)a+=Math.sin((t-2.6)*5)*.035*Math.exp(-(t-2.6)*2.4)*clamp((t-2.6)*4);return a};
+  let ready=false;
   function showHall(){
+    if(!ready){gl.render(hall,hc);return}
     const now=performance.now(),p=through($('doors')),ar=W/H,narrow=ar<1.25,tan=Math.tan(hc.fov*Math.PI/360),T0=now/1000;hot=key;
     if(inside<0&&ptr&&hot<0){ray.setFromCamera(ptr,hc);const h=ray.intersectObjects(hit)[0];hot=h?h.object.userData.i:-1}
     const step=clamp((p-.1)/.8)*2,slide=narrow?mix(xs[0],xs[2],calm?Math.round(step)/2:(Math.floor(step)+smooth((step%1-.2)/.6))/2):0;if(narrow&&hot<0&&!ptr&&p>.02)hot=clamp(Math.round((slide-xs[0])/4.3),0,2);
@@ -95,5 +100,6 @@ export function start({through,near,mouse,clamp,mix,ease,openProject,calm}){
 
   const canvas=gl.domElement;addEventListener('resize',size);
   function loop(){requestAnimationFrame(loop);if(document.querySelector('dialog[open]'))return;const a=near($('work')),b=near($('doors')),host=b&&(!a||$('doors').getBoundingClientRect().top<innerHeight*.5)?stage:a?$('reel'):null;if(!host){if(inside>=0)leave();return}if(canvas.parentElement!==host){host.prepend(canvas)}if(innerWidth!==W||host.clientHeight!==H)size();host===stage?showHall():showReel()}
-  build();size();loop();
+  size();loop();
+  warm(reel,rc).catch(()=>{}).then(()=>import('./gates.js')).then(async g=>{META=g.META;await idle();BIN=unzlibSync(Uint8Array.from(atob(g.B64),c=>c.charCodeAt(0)));await idle();build();ready=true;await warm(hall,hc)}).catch(e=>console.warn('The wall could not load',e));
 }

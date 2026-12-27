@@ -5,9 +5,6 @@ export const through=el=>{const r=el.getBoundingClientRect();return clamp(-r.top
 const near=el=>{const r=el.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0};
 const mouse={x:0,y:0};addEventListener('pointermove',e=>{mouse.x=e.clientX/innerWidth*2-1;mouse.y=e.clientY/innerHeight*2-1});
 
-// Arrival: once the font and the photo are ready, everything eases in together (the page head has a time limit as a safety net)
-Promise.all([document.fonts.load('850 100px Archivo'),document.querySelector('#me img').decode()]).catch(()=>{}).then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.remove('wait'))));
-
 // Split-flap board
 const ROLES=['Founder @NeuroSpark','Backend developer','AI builder','Hackathon regular'],flap=$('flap');let role=0;
 const half=(c,t)=>`<i class="${c}"><span>${t}</span></i>`;
@@ -24,15 +21,7 @@ cord.onpointerup=cord.onpointercancel=()=>{if(held){held=null;if(moved>28)toggle
 cord.onclick=()=>{if(moved<=28){vy=11;vx=-3;toggle()}moved=0};
 
 // Colour returns under the pointer; on touch screens it drifts by itself
-const me=$('me'),hand=$('hand'),face=me.firstElementChild,tints=[me.lastElementChild,hand.lastElementChild],scene=$('scene');[me.lastElementChild,...hand.children].forEach(i=>i.src=face.src);
-// The hand rests on a letter: fit the photo so the fingertips meet the top edge of that letter
-const FIG=1200,TIP=14,REST=861,CAP=.686;
-function place(){const n=$('name'),w=innerWidth,h=$('hero').clientHeight,tall=w/h<.95,L=[...n.children],fs=parseFloat(getComputedStyle(n).fontSize);n.style.top='0px';
-  const base=n.lastElementChild.offsetTop+n.lastElementChild.offsetHeight,cap=fs*CAP,at=i=>L[i].offsetLeft+fs*.055;
-  let s,top,x=at(tall?0:2);if(tall){const low=document.querySelector('.hello').getBoundingClientRect().bottom-$('hero').getBoundingClientRect().top+10;s=Math.min((w*1.03-x)/FIG,(h-low)/(1532-(1532-REST)*.02));top=h-(1532-REST)*s*.98;if(at(1)+FIG*s<w*1.05)x=at(1)}
-  else{top=h-cap-Math.max(12,h*.035);s=Math.min((top-Math.min(70,h*.09))/REST,(w*.985-x)/FIG)}
-  n.style.top=top+cap-base+'px';[me,hand].forEach(e=>{e.style.width=FIG*s+'px';e.style.transform=`translate(${x-TIP*s}px,${top-REST*s}px)`})}
-place();document.fonts.ready.then(place);document.fonts.load('850 100px Archivo').then(place).catch(()=>{});addEventListener('resize',place);
+const me=$('me'),hand=$('hand'),tints=[me.lastElementChild,hand.lastElementChild],scene=$('scene');
 let over=false,R=0,lx=50,ly=16,tx=50,ty=16;
 $('hero').addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;const b=me.getBoundingClientRect();over=true;tx=(e.clientX-b.left)/b.width*100;ty=(e.clientY-b.top)/b.height*100});
 $('hero').addEventListener('pointerleave',()=>over=false);
@@ -51,7 +40,7 @@ function frame(now){
   const sway=calm?0:Math.sin(t*1.3)*2,kx=cx+sway;rope.setAttribute('d',`M24 -20Q${24+kx*.25} ${90+cy*.4} ${24+kx} ${190+cy}`);knob.setAttribute('transform',`translate(${kx} ${cy}) rotate(${-kx*.35} 24 190)`);
   if(s<h*1.2){const m=calm?0:1,k=s/h;
     scene.style.transform=`translate3d(${mouse.x*10*m}px,${-k*5}vh,0) rotateY(${mouse.x*4*m}deg) rotateX(${-mouse.y*2*m}deg)`;
-    $('fade').style.setProperty('--f',Math.min(1,k*1.15)*h+'px');$('fade').style.opacity=1-clamp((k-.45)/.4);
+    $('fade').style.setProperty('--f',Math.min(1,k*1.15)*h+'px');$('fade').classList.toggle('cut',k>0);$('fade').style.opacity=1-clamp((k-.45)/.4);
     if(!over){tx=56+Math.sin(t*.8)*24;ty=20+Math.sin(t*1.1)*16}
     R=mix(R,over?150:95,.08);lx=mix(lx,tx,.14);ly=mix(ly,ty,.14);tints.forEach(e=>{e.style.setProperty('--r',(R+Math.sin(t*3)*8)+'px');e.style.setProperty('--x',lx+'%');e.style.setProperty('--y',ly+'%')})}
   const po=$('portal');if(near(po)){const p=through(po),g=ease(clamp(p/.86)),w=mix(Math.min(120,innerWidth*.24),Math.max(innerWidth,h)*1.1,g**3),hh=mix(Math.min(52,innerWidth*.11),Math.max(innerWidth,h)*1.1,g**3);
@@ -92,4 +81,6 @@ board.onpointerdown=e=>{run++;pts=[spot(e)];try{board.setPointerCapture(e.pointe
 function auto(p){const id=++run,all=even(p,6);all.push(p.at(-1));if(calm){draw(all);return judge(all)}say('Walking…');let i=1;const step=()=>{if(id!==run)return;i=Math.min(all.length,i+2);draw(all.slice(0,i));i<all.length?requestAnimationFrame(step):judge(all)};step()}
 $('good').onclick=()=>auto(PATH.map(([x,y],i)=>[x+(i%2?5:-4),y+(i%3?-4:5)]));$('cut').onclick=()=>auto([[60,350],[250,170],[450,80],[580,50]]);
 
-import('./world.js').then(w=>w.start({through,near,mouse,clamp,mix,ease,openProject,calm})).catch(e=>{console.warn('3D is not available here',e);import('./plain.js').then(p=>p.start({openProject}))});
+// The 3D files are heavy, so they wait until the opening page is on screen (or the visitor scrolls)
+let begun=false;const begin=()=>{if(begun)return;begun=true;removeEventListener('scroll',begin);import('./world.js').then(w=>w.start({through,near,mouse,clamp,mix,ease,openProject,calm})).catch(e=>{console.warn('3D is not available here',e);import('./plain.js').then(p=>p.start({openProject}))});};
+addEventListener('scroll',begin,{passive:true});(window.arrived||Promise.resolve()).then(()=>setTimeout(begin,700));setTimeout(begin,5000);
