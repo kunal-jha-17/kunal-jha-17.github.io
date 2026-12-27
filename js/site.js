@@ -1,21 +1,15 @@
-// Page motion that needs no 3D: intro, lights, hero, portal, timeline, contact, project pages.
+// Page motion that needs no 3D: arrival, lights, hero, portal, timeline, contact, project pages.
 const $=i=>document.getElementById(i),root=document.documentElement,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t);
 export const through=el=>{const r=el.getBoundingClientRect();return clamp(-r.top/(r.height-innerHeight))};
 const near=el=>{const r=el.getBoundingClientRect();return r.top<innerHeight&&r.bottom>0};
 const mouse={x:0,y:0};addEventListener('pointermove',e=>{mouse.x=e.clientX/innerWidth*2-1;mouse.y=e.clientY/innerHeight*2-1});
 
-// Intro: eyes open, look around, blink, then the view flies through the lens
-const intro=$('intro');let done=false;
-function finish(){if(done)return;done=true;intro.classList.add('gone');root.classList.remove('lock');setTimeout(()=>intro.remove(),500)}
-if(calm||location.hash.length>1)finish();
-else{const at=(t,f)=>setTimeout(()=>done||f(),t),lid=s=>intro.classList.toggle('shut',s);
-  const look=(x,y)=>document.querySelectorAll('.pupil').forEach(p=>{p.style.transition='transform .22s';p.style.transform=`translate(${x}px,${y}px)`});
-  at(500,()=>lid(false));at(950,()=>look(-17,2));at(1400,()=>look(17,-1));at(1800,()=>look(0,0));at(2050,()=>lid(true));at(2190,()=>lid(false));at(2500,()=>intro.classList.add('through'));at(3330,finish);
-  intro.onclick=finish}
+// Arrival: once the font and the photo are ready, everything eases in together (the page head has a time limit as a safety net)
+Promise.all([document.fonts.load('850 100px Archivo'),document.querySelector('#me img').decode()]).catch(()=>{}).then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>root.classList.remove('wait'))));
 
 // Split-flap board
-const ROLES=['Backend developer','AI builder','Hackathon regular','NeuroSpark founder'],flap=$('flap');let role=0;
+const ROLES=['Founder @NeuroSpark','Backend developer','AI builder','Hackathon regular'],flap=$('flap');let role=0;
 const half=(c,t)=>`<i class="${c}"><span>${t}</span></i>`;
 function flip(){const a=ROLES[role],b=ROLES[role=(role+1)%ROLES.length];flap.classList.remove('go');
   flap.innerHTML=half('t',b)+half('b',a)+half('t drop',a)+half('b rise',b);void flap.offsetWidth;flap.classList.add('go')}
@@ -23,7 +17,7 @@ flap.innerHTML=half('t',ROLES[0])+half('b',ROLES[0]);if(!calm)setInterval(()=>ne
 
 // Pull cord: drag it or press it. The rope is a damped spring.
 const cord=$('cord'),rope=$('rope'),knob=$('knob');let held=null,cx=0,cy=0,vx=0,vy=0,moved=0;
-const toggle=()=>root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
+const toggle=()=>root.dataset.lights=root.dataset.lights==='off'?'on':'off';
 cord.onpointerdown=e=>{held=[e.clientX-cx,e.clientY-cy];moved=0;cord.setPointerCapture(e.pointerId)};
 cord.onpointermove=e=>{if(held){cx=clamp(e.clientX-held[0],-90,40);cy=clamp(e.clientY-held[1],-30,110);moved=Math.max(moved,cy)}};
 cord.onpointerup=cord.onpointercancel=()=>{if(held){held=null;if(moved>28)toggle()}};
@@ -65,9 +59,10 @@ function frame(now){
   if(near(big)){const r=big.getBoundingClientRect(),p=clamp((h*.82-r.top)/(r.height+h*.32));words.forEach((w,i)=>w.classList.toggle('lit',i/words.length<p))}
   if(near($('time'))){const r=tape.getBoundingClientRect(),mid=h*.52;tape.style.setProperty('--p',clamp((mid-r.top)/r.height));$('time').style.setProperty('--gy',clamp((mid-$('time').getBoundingClientRect().top)/$('time').offsetHeight)*100+'%');
     let a=0;items.forEach((li,i)=>{if(li.getBoundingClientRect().top<mid+30)a=i});if(a!==month){month=a;$('mon').style.transform=`translateY(-${a}em)`;$('yr').style.transform=`translateY(-${a>4?1:0}em)`;$('time').style.setProperty('--glow',GLOW[a]);items.forEach((li,i)=>li.classList.toggle('on',i===a))}}
-  const co=$('contact');if(near(co)){const p=through(co),g=ease(clamp(p/.62)),z=mix(innerWidth<760?.46:.34,1,g),gap=innerWidth*z/2+innerWidth*.03,f=clamp((p-.6)/.2),up=innerWidth<760;
+  const co=$('contact');if(near(co)){const p=through(co),g=ease(clamp(p/.62)),z=mix(innerWidth<760?.46:.34,1,g),gap=innerWidth*z/2+innerWidth*.03,f=clamp((p-.6)/.2),up=innerWidth<760,tall=innerWidth/innerHeight<=.95,dark=clamp((g-.45)/.5);
+    pic.parentNode.style.backgroundColor=tall?`rgb(${mix(222,7,dark)|0},${mix(219,9,dark)|0},${mix(212,8,dark)|0})`:'';
     pic.style.transform=`scale(${z*(1+f*.05)})`;pic.style.filter=f?`blur(${f*9}px)`:'';pic.style.setProperty('--o',f*.66);touch.style.opacity=f;touch.style.visibility=f>.05?'visible':'hidden';touch.style.transform=`translateY(${(1-f)*60}px)`;
-    const fade=1-clamp((g-.35)/.35);[[ 'w1',-1],['w2',1]].forEach(([i,d])=>{const e=$(i);e.style.opacity=fade;e.style.left='50%';e.style.transform=up?`translate(-50%,${d*(h*z/2+44)}px)`:d<0?`translateX(calc(-100% - ${gap}px))`:`translateX(${gap}px)`})}
+    const fade=1-clamp((g-.35)/.35);[[ 'w1',-1],['w2',1]].forEach(([i,d])=>{const e=$(i);e.style.opacity=fade;e.style.left='50%';e.style.transform=up?`translate(-50%,${d*((tall?pic.offsetHeight:h)*z/2+44)}px)`:d<0?`translateX(calc(-100% - ${gap}px))`:`translateX(${gap}px)`})}
   requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 

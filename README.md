@@ -19,6 +19,7 @@ index.html    page and styles
 js/           scenes, scrolling, project data, gate geometry
 img/          photos, screenshots, certificates, baked textures
 fonts/        Archivo
+audio/        gate sound
 files/        résumé (PDF)
 lib/          three.js
 ```
